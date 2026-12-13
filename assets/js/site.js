@@ -1,0 +1,553 @@
+/* ASHABI_EDIBLES — ordering UI. No framework, no dependencies. */
+(function () {
+  "use strict";
+
+  var CONFIG = {
+    businessName: "ASHABI_EDIBLES",
+    whatsapp: "2347031641643",
+    defaultMessage:
+      "Hello ASHABI_EDIBLES! I'd like to ask about your yoghurt and parfait — please share what is available today."
+  };
+
+  var PRODUCTS = {
+    "yogurt-1l": { name: "Greek Yoghurt", size: "1 litre", price: 10000 },
+    "yogurt-500ml": { name: "Greek Yoghurt", size: "500 ml", price: 4500 },
+    parfait: { name: "Parfait", size: "Standard cup", price: 5000 }
+  };
+
+  var MAX_QTY = 50;
+  var STORAGE_KEY = "ashabi-cart-v1";
+  var cart = {};
+  var orderInView = false;
+  var footerInView = false;
+  var toastTimer;
+
+  /* Restore a previously saved basket (quantities only; never personal data). */
+  try {
+    var saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
+    if (saved && typeof saved === "object") {
+      Object.keys(PRODUCTS).forEach(function (id) {
+        var q = Number(saved[id]);
+        if (Number.isFinite(q) && q > 0) {
+          cart[id] = Math.min(MAX_QTY, Math.round(q));
+        }
+      });
+    }
+  } catch (error) {
+    /* Storage can be unavailable (private mode); the cart simply starts empty. */
+  }
+
+  function persist() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
+    } catch (error) {
+      /* Ignore quota/security errors; ordering still works for this visit. */
+    }
+  }
+
+  var naira = function (n) {
+    return "\u20A6" + n.toLocaleString("en-NG");
+  };
+
+  /* ---------- DOM references ---------- */
+  var $ = function (sel, root) {
+    return (root || document).querySelector(sel);
+  };
+  var $$ = function (sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  };
+
+  var orderList = $("#order-list");
+  var orderTotal = $("#order-total");
+  var orderCount = $("#order-count");
+  var sendBtn = $("#send-order");
+  var pill = $("#cart-pill");
+  var pillText = $("#cart-pill-text");
+
+  /* ---------- State helpers ---------- */
+  function items() {
+    return Object.keys(PRODUCTS)
+      .filter(function (id) {
+        return cart[id] > 0;
+      })
+      .map(function (id) {
+        return {
+          id: id,
+          name: PRODUCTS[id].name,
+          size: PRODUCTS[id].size,
+          price: PRODUCTS[id].price,
+          qty: cart[id]
+        };
+      });
+  }
+
+  function total() {
+    return items().reduce(function (sum, i) {
+      return sum + i.price * i.qty;
+    }, 0);
+  }
+
+  function count() {
+    return items().reduce(function (sum, i) {
+      return sum + i.qty;
+    }, 0);
+  }
+
+  function setQty(id, qty) {
+    if (!PRODUCTS[id]) return;
+    qty = Math.max(0, Math.min(MAX_QTY, Math.round(qty) || 0));
+    if (qty === 0) delete cart[id];
+    else cart[id] = qty;
+    persist();
+    render();
+  }
+
+  /* Keep keyboard focus stable when the quantity controls are re-rendered. */
+  function focusToken() {
+    var el = document.activeElement;
+    if (!el || !el.getAttribute) return null;
+    if (el.hasAttribute("data-step")) {
+      return {
+        type: "step",
+        step: el.getAttribute("data-step"),
+        id: el.getAttribute("data-id"),
+        ctx: el.getAttribute("data-ctx")
+      };
+    }
+    if (el.hasAttribute("data-remove")) {
+      return {
+        type: "remove",
+        id: el.getAttribute("data-remove"),
+        ctx: el.getAttribute("data-ctx")
+      };
+    }
+    return null;
+  }
+
+  function restoreFocus(token) {
+    if (!token) return;
+    var target = null;
+    var ctx = token.ctx ? '[data-ctx="' + token.ctx + '"]' : "";
+    if (token.type === "step") {
+      target =
+        $('[data-step="' + token.step + '"][data-id="' + token.id + '"]' + ctx) ||
+        $('[data-remove="' + token.id + '"]' + ctx) ||
+        $('[data-step="1"][data-id="' + token.id + '"]' + ctx);
+      if (target) target.focus({ preventScroll: true });
+    } else {
+      /* After removing a row, continue at the next remaining row, then fall
+         back to the product's add button. */
+      target =
+        $(".order-row [data-remove]") ||
+        $('[data-step="1"][data-id="' + token.id + '"]');
+      if (target) target.focus();
+    }
+  }
+
+  /* ---------- Templates ---------- */
+  function stepper(id, qty, ctx) {
+    return (
+      '<div class="stepper" role="group" aria-label="Quantity for ' +
+      PRODUCTS[id].name +
+      " " +
+      PRODUCTS[id].size +
+      ": " +
+      qty +
+      '">' +
+      '<button type="button" data-step="-1" data-ctx="' +
+      ctx +
+      '" data-id="' +
+      id +
+      '" aria-label="Decrease ' +
+      PRODUCTS[id].name +
+      " " +
+      PRODUCTS[id].size +
+      ' quantity"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>' +
+      '<span class="qty" aria-hidden="true">' +
+      qty +
+      "</span>" +
+      '<button type="button" data-step="1" data-ctx="' +
+      ctx +
+      '" data-id="' +
+      id +
+      '" aria-label="Increase ' +
+      PRODUCTS[id].name +
+      " " +
+      PRODUCTS[id].size +
+      ' quantity"' +
+      (qty >= MAX_QTY ? ' disabled aria-disabled="true"' : "") +
+      '><svg aria-hidden="true"><use href="#i-plus"/></svg>' +
+      "</button></div>"
+    );
+  }
+
+  function render() {
+    var token = focusToken();
+    var list = items();
+    var qty = count();
+
+    /* Product rows */
+    $$("[data-product]").forEach(function (row) {
+      var id = row.getAttribute("data-product");
+      var slot = $(".menu-action", row);
+      if (!slot) return;
+      var inCart = cart[id] || 0;
+      if (inCart) {
+        slot.innerHTML = stepper(id, inCart, "menu");
+      } else {
+        slot.innerHTML =
+          '<button type="button" class="add-btn" data-step="1" data-ctx="menu" data-id="' +
+          id +
+          '"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add to order<span class="visually-hidden"> — ' +
+          PRODUCTS[id].name +
+          " " +
+          PRODUCTS[id].size +
+          "</span></button>";
+      }
+    });
+
+    /* Order summary */
+    if (!list.length) {
+      orderList.innerHTML =
+        '<p class="order-empty">Nothing added yet. Choose a product above and it will appear here with your running total.</p>';
+    } else {
+      orderList.innerHTML = list
+        .map(function (i) {
+          return (
+            '<div class="order-row">' +
+            '<div class="item-name">' +
+            i.name +
+            "<small>" +
+            i.size +
+            " &middot; " +
+            naira(i.price) +
+            " each</small></div>" +
+            '<div class="item-subtotal">' +
+            naira(i.price * i.qty) +
+            "</div>" +
+            '<div class="row-controls">' +
+            stepper(i.id, i.qty, "order") +
+            '<button type="button" class="remove-btn" data-ctx="order" data-remove="' +
+            i.id +
+            '">Remove<span class="visually-hidden"> ' +
+            i.name +
+            " " +
+            i.size +
+            "</span></button>" +
+            "</div></div>"
+          );
+        })
+        .join("");
+    }
+
+    var newTotal = naira(total());
+    if (orderTotal.textContent !== newTotal) {
+      orderTotal.classList.remove("pop");
+      void orderTotal.offsetWidth;
+      orderTotal.classList.add("pop");
+    }
+    orderTotal.textContent = newTotal;
+    orderCount.textContent = qty
+      ? qty + (qty === 1 ? " item" : " items")
+      : "No items";
+
+    if (sendBtn) {
+      sendBtn.disabled = list.length === 0;
+      sendBtn.setAttribute("aria-disabled", list.length === 0 ? "true" : "false");
+    }
+
+    /* Floating shortcut back to the order */
+    if (pill) {
+      pillText.textContent = qty + (qty === 1 ? " item" : " items") + " \u00B7 " + naira(total());
+      pill.setAttribute(
+        "data-show",
+        qty > 0 && !orderInView && !footerInView ? "true" : "false"
+      );
+    }
+
+    restoreFocus(token);
+  }
+
+  /* ---------- Events ---------- */
+  document.addEventListener("click", function (event) {
+    var stepBtn = event.target.closest("[data-step]");
+    if (stepBtn) {
+      var id = stepBtn.getAttribute("data-id");
+      var wasAdd = stepBtn.classList.contains("add-btn");
+      setQty(id, (cart[id] || 0) + Number(stepBtn.getAttribute("data-step")));
+      if (wasAdd) {
+        announce(PRODUCTS[id].name + " " + PRODUCTS[id].size + " added to your order");
+      } else if (!cart[id]) {
+        announce(PRODUCTS[id].name + " " + PRODUCTS[id].size + " removed from your order");
+      } else {
+        announce(PRODUCTS[id].name + " " + PRODUCTS[id].size + " quantity: " + cart[id]);
+      }
+      return;
+    }
+    var removeBtn = event.target.closest("[data-remove]");
+    if (removeBtn) {
+      var rid = removeBtn.getAttribute("data-remove");
+      setQty(rid, 0);
+      announce(PRODUCTS[rid].name + " removed from your order");
+    }
+  });
+
+  /* ---------- Toast ---------- */
+  var toast = document.createElement("div");
+  toast.className = "toast";
+  toast.setAttribute("role", "status");
+  toast.setAttribute("aria-live", "polite");
+  document.body.appendChild(toast);
+
+  function announce(message) {
+    toast.textContent = message;
+    toast.setAttribute("data-show", "true");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toast.removeAttribute("data-show");
+    }, 2600);
+  }
+
+  /* ---------- WhatsApp ---------- */
+  function orderMessage() {
+    var lines = items().map(function (i) {
+      return "\u2022 " + i.name + " (" + i.size + ") x " + i.qty + " = " + naira(i.price * i.qty);
+    });
+    var name = ($("#order-name") || {}).value || "";
+    var note = ($("#order-note") || {}).value || "";
+    var msg =
+      "Hello " +
+      CONFIG.businessName +
+      "! I'd like to place an order:\n\n" +
+      lines.join("\n") +
+      "\n\nTotal: " +
+      naira(total());
+    name = name.trim();
+    note = note.trim();
+    if (name) msg += "\n\nName: " + name;
+    if (note) msg += "\nDelivery address / notes: " + note;
+    msg += "\n\nPlease confirm availability and delivery.";
+    return msg;
+  }
+
+  function sendToWhatsApp() {
+    var msg = items().length ? orderMessage() : CONFIG.defaultMessage;
+    window.open(
+      "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(msg),
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  var orderForm = $("#order-form");
+  if (orderForm) {
+    orderForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!items().length) return;
+      sendToWhatsApp();
+    });
+  }
+  $$("[data-whatsapp]").forEach(function (el) {
+    el.addEventListener("click", function (event) {
+      event.preventDefault();
+      sendToWhatsApp();
+    });
+  });
+
+  /* ---------- Hide the floating pill while the order card or footer is visible ---------- */
+  function watchForPill(target, set, rootMargin) {
+    if (!target || !("IntersectionObserver" in window)) return;
+    new IntersectionObserver(
+      function (entries) {
+        set(entries[0].isIntersecting);
+        render();
+      },
+      { rootMargin: rootMargin }
+    ).observe(target);
+  }
+  watchForPill(
+    $("#order-summary"),
+    function (value) {
+      orderInView = value;
+    },
+    "0px"
+  );
+  watchForPill(
+    $(".site-footer"),
+    function (value) {
+      footerInView = value;
+    },
+    "0px"
+  );
+
+  /* ---------- Header state ---------- */
+  var header = $(".site-header");
+  function onScroll() {
+    if (!header) return;
+    header.setAttribute("data-scrolled", window.scrollY > 8 ? "true" : "false");
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  /* ---------- Mobile navigation ---------- */
+  var toggle = $(".menu-toggle");
+  var mobileNav = $("#mobile-nav");
+  var menuLabel = $(".menu-label", toggle || document);
+
+  function menuIsOpen() {
+    return toggle && toggle.getAttribute("aria-expanded") === "true";
+  }
+
+  function openMenu() {
+    if (!toggle || !mobileNav) return;
+    toggle.setAttribute("aria-expanded", "true");
+    if (menuLabel) menuLabel.textContent = "Close";
+    mobileNav.hidden = false;
+    mobileNav.setAttribute("data-open", "true");
+    document.body.classList.add("nav-open");
+    var firstLink = mobileNav.querySelector("a[href]");
+    if (firstLink) window.requestAnimationFrame(function () { firstLink.focus(); });
+  }
+
+  function closeMenu(returnFocus) {
+    if (!toggle || !mobileNav) return;
+    toggle.setAttribute("aria-expanded", "false");
+    if (menuLabel) menuLabel.textContent = "Menu";
+    mobileNav.setAttribute("data-open", "false");
+    mobileNav.hidden = true;
+    document.body.classList.remove("nav-open");
+    if (returnFocus) toggle.focus();
+  }
+
+  if (toggle && mobileNav) {
+    toggle.addEventListener("click", function () {
+      if (menuIsOpen()) closeMenu(true);
+      else openMenu();
+    });
+
+    mobileNav.addEventListener("click", function (event) {
+      if (event.target.closest("a")) closeMenu(false);
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && menuIsOpen()) {
+        closeMenu(true);
+        return;
+      }
+      if (event.key !== "Tab" || !menuIsOpen()) return;
+
+      var focusables = [toggle].concat(
+        $$("a[href], button:not([disabled])", mobileNav)
+      ).filter(function (el) {
+        return el && el.offsetParent !== null;
+      });
+      if (!focusables.length) return;
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+
+    document.addEventListener("click", function (event) {
+      if (
+        menuIsOpen() &&
+        !event.target.closest("#mobile-nav") &&
+        !event.target.closest(".menu-toggle")
+      ) {
+        closeMenu(false);
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      if (window.innerWidth >= 980 && menuIsOpen()) closeMenu(false);
+    });
+  }
+
+  /* ---------- Current section in the desktop nav ---------- */
+  var navLinks = $$(".site-nav a[data-nav]");
+  var navSections = navLinks
+    .map(function (link) {
+      var id = link.getAttribute("href");
+      return id && id.charAt(0) === "#" ? document.querySelector(id) : null;
+    })
+    .filter(Boolean);
+
+  if (navLinks.length && navSections.length && "IntersectionObserver" in window) {
+    var spy = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          navLinks.forEach(function (link) {
+            if (link.getAttribute("href") === "#" + entry.target.id) {
+              link.setAttribute("aria-current", "location");
+            } else {
+              link.removeAttribute("aria-current");
+            }
+          });
+        });
+      },
+      { rootMargin: "-34% 0px -58% 0px", threshold: 0 }
+    );
+    navSections.forEach(function (section) {
+      spy.observe(section);
+    });
+  }
+
+  /* ---------- Reveal on scroll ---------- */
+  [".menu-item",".promise li",".steps li","details",".contact-list>div",".story-copy>*",".parfait-copy>*",".order-copy .section-head",".section-head-copy",".section-head h2",".faq-intro>*",".contact-copy>*",".story-figure",".parfait-figure"].forEach(function (sel) {
+    $$(sel).forEach(function (el, i) {
+      if (!el.hasAttribute("data-reveal")) el.setAttribute("data-reveal", "");
+      el.style.setProperty("--d", i % 6);
+    });
+  });
+  var revealEls = $$("[data-reveal]");
+  if (revealEls.length && document.documentElement.classList.contains("js-reveal") && "IntersectionObserver" in window) {
+    var revealObserver = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
+    );
+    revealEls.forEach(function (el) {
+      revealObserver.observe(el);
+    });
+    /* Safety net: never leave content hidden if an observer misses it. */
+    window.setTimeout(function () {
+      revealEls.forEach(function (el) {
+        el.classList.add("is-visible");
+      });
+    }, 4000);
+  }
+
+  /* ---------- Gentle parallax on hero photos ---------- */
+  var plx = $$("[data-parallax]");
+  if (plx.length && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    var ticking = false;
+    window.addEventListener("scroll", function () {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(function () {
+        var y = Math.min(window.scrollY, 700);
+        plx.forEach(function (el) { el.style.transform = "translateY(" + (y * -0.08).toFixed(1) + "px)"; });
+        ticking = false;
+      });
+    }, { passive: true });
+  }
+
+  /* ---------- Footer year ---------- */
+  var year = $("#year");
+  if (year) year.textContent = String(new Date().getFullYear());
+
+  render();
+})();

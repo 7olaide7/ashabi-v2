@@ -1,0 +1,6 @@
+# ASHABI_EDIBLES
+User-agent: *
+Allow: /
+
+# Add the Sitemap directive at launch, once the live domain is known:
+# Sitemap: https://<live-domain>/sitemap.xml
