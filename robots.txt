@@ -2,5 +2,4 @@
 User-agent: *
 Allow: /
 
-# Add the Sitemap directive at launch, once the live domain is known:
-# Sitemap: https://<live-domain>/sitemap.xml
+Sitemap: https://7olaide7.github.io/ashabi-v2/sitemap.xml
