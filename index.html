@@ -70,7 +70,7 @@
 }
 </script>
 </head>
-<body>
+<body id="top">
 <a class="skip-link" href="#main">Skip to content</a>
 
 <svg class="icon-sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -101,7 +101,7 @@
   </symbol>
 </svg>
 
-<header class="site-header" id="top">
+<header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="#top" aria-label="ASHABI_EDIBLES — back to top">
       <picture>
@@ -185,13 +185,13 @@
         <div class="hero-photo">
           <picture>
             <source type="image/webp" srcset="assets/images/responsive/hero-560.webp 560w, assets/images/responsive/hero-900.webp 900w" sizes="(min-width: 900px) 520px, 92vw">
-            <img src="assets/images/responsive/hero-900.jpg" srcset="assets/images/responsive/hero-560.jpg 560w, assets/images/responsive/hero-900.jpg 900w" sizes="(min-width: 900px) 520px, 92vw" width="900" height="1080" alt="A 1 litre tub of ASHABI_EDIBLES Greek Yoghurt on a kitchen counter" fetchpriority="high" decoding="async">
+            <img src="assets/images/responsive/hero-900.jpg" srcset="assets/images/responsive/hero-560.jpg 560w, assets/images/responsive/hero-900.jpg 900w" sizes="(min-width: 900px) 520px, 92vw" width="900" height="1080" alt="Two ASHABI_EDIBLES parfait cups layered with granola, strawberries, blueberries and kiwi" fetchpriority="high" decoding="async">
           </picture>
         </div>
         <div class="hero-mini">
           <picture>
-            <source type="image/webp" srcset="assets/images/responsive/parfait-400.webp">
-            <img src="assets/images/responsive/parfait-400.jpg" width="400" height="534" alt="ASHABI_EDIBLES parfait with granola and berries" decoding="async">
+            <source type="image/webp" srcset="assets/images/responsive/yogurt-500-400.webp 400w, assets/images/responsive/yogurt-500-800.webp 800w" sizes="(min-width: 900px) 185px, 34vw">
+            <img src="assets/images/responsive/yogurt-500-400.jpg" srcset="assets/images/responsive/yogurt-500-400.jpg 400w, assets/images/responsive/yogurt-500-800.jpg 800w" sizes="(min-width: 900px) 185px, 34vw" width="400" height="480" alt="A customer holding a 500 ml tub of ASHABI_EDIBLES Greek Yoghurt" decoding="async">
           </picture>
         </div>
         <p class="hero-price"><span>From</span><strong>&#8358;4,500</strong></p>
@@ -255,8 +255,8 @@
         <article class="menu-item" data-product="parfait" aria-labelledby="p-parfait">
           <div class="menu-thumb">
             <picture>
-              <source type="image/webp" srcset="assets/images/responsive/parfait-400.webp 400w, assets/images/responsive/parfait-800.webp 800w" sizes="(min-width: 900px) 360px, 92vw">
-              <img src="assets/images/responsive/parfait-400.jpg" srcset="assets/images/responsive/parfait-400.jpg 400w, assets/images/responsive/parfait-800.jpg 800w" sizes="(min-width: 900px) 360px, 92vw" width="400" height="534" alt="ASHABI_EDIBLES parfait layered with granola, berries and mint" loading="lazy" decoding="async">
+              <source type="image/webp" srcset="assets/images/responsive/parfait-thumb-400.webp">
+              <img src="assets/images/responsive/parfait-thumb-400.jpg" width="432" height="400" alt="ASHABI_EDIBLES parfait cups layered with granola, strawberries, blueberries and kiwi" loading="lazy" decoding="async">
             </picture>
           </div>
           <div class="menu-body">
@@ -320,7 +320,7 @@
       <figure class="parfait-figure" data-reveal="right">
         <picture>
           <source type="image/webp" srcset="assets/images/responsive/parfait-400.webp 400w, assets/images/responsive/parfait-800.webp 800w" sizes="(min-width: 960px) 46vw, 92vw">
-          <img src="assets/images/responsive/parfait-800.jpg" srcset="assets/images/responsive/parfait-400.jpg 400w, assets/images/responsive/parfait-800.jpg 800w" sizes="(min-width: 960px) 46vw, 92vw" width="800" height="1067" alt="Close-up of an ASHABI_EDIBLES parfait with granola, raspberries, blueberries and mint" loading="lazy" decoding="async">
+          <img src="assets/images/responsive/parfait-800.jpg" srcset="assets/images/responsive/parfait-400.jpg 400w, assets/images/responsive/parfait-800.jpg 800w" sizes="(min-width: 960px) 46vw, 92vw" width="800" height="1067" alt="Two ASHABI_EDIBLES parfait cups with granola, strawberries, blueberries and kiwi" loading="lazy" decoding="async">
         </picture>
         <figcaption><span>Layered to order</span><strong>&#8358;5,000</strong></figcaption>
       </figure>
@@ -349,10 +349,15 @@
         <p class="order-help">Prefer to talk it through? <a href="https://wa.me/2347031641643" data-whatsapp>Message us on WhatsApp</a>.</p>
       </div>
 
-      <div class="order-card" id="order-summary" data-reveal="right">
+      <div class="order-card" id="order-summary" data-reveal="right" tabindex="-1">
         <div class="receipt-head">
           <h3>Your order</h3>
-          <span class="order-count" id="order-count">No items</span>
+          <div class="receipt-head-tools">
+            <span class="order-count" id="order-count">No items</span>
+            <button type="button" class="clear-order" id="clear-order" hidden>
+              <svg aria-hidden="true"><use href="#i-minus"/></svg>Clear all
+            </button>
+          </div>
         </div>
         <p class="receipt-meta">ASHABI_EDIBLES &middot; OSOGBO</p>
 

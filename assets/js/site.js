@@ -60,6 +60,7 @@
   var orderList = $("#order-list");
   var orderTotal = $("#order-total");
   var orderCount = $("#order-count");
+  var clearBtn = $("#clear-order");
   var sendBtn = $("#send-order");
   var pill = $("#cart-pill");
   var pillText = $("#cart-pill-text");
@@ -256,6 +257,8 @@
       sendBtn.setAttribute("aria-disabled", list.length === 0 ? "true" : "false");
     }
 
+    if (clearBtn) clearBtn.hidden = list.length === 0;
+
     /* Floating shortcut back to the order */
     if (pill) {
       pillText.textContent = qty + (qty === 1 ? " item" : " items") + " \u00B7 " + naira(total());
@@ -290,6 +293,37 @@
       setQty(rid, 0);
       announce(PRODUCTS[rid].name + " removed from your order");
     }
+  });
+
+  /* ---------- Empty the whole basket in one step ---------- */
+  if (clearBtn) {
+    clearBtn.addEventListener("click", function () {
+      if (!items().length) return;
+      cart = {};
+      persist();
+      render();
+      announce("Order cleared");
+      var card = $("#order-summary");
+      if (card) card.focus({ preventScroll: true });
+    });
+  }
+
+  /* ---------- Logo returns to the top of the page ---------- */
+  $$('a[href="#top"]').forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduce) window.scrollTo(0, 0);
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+      try {
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      } catch (error) {
+        /* Some browsers block history edits on file:// URLs; scrolling still worked. */
+      }
+    });
   });
 
   /* ---------- Toast ---------- */

@@ -168,9 +168,16 @@ svg{width:1.2em;height:1.2em;flex:none}.icon-sprite{position:absolute}
 .steps h3{font-size:1.3rem;letter-spacing:-.02em;margin-bottom:.1rem}.steps p{font-size:.95rem;opacity:.85}
 .order-help{margin-top:1.4rem}.order-help a{color:var(--mustard);font-weight:700}
 .order-card{background:#fff;color:var(--ink);border-radius:28px;padding:1.6rem;box-shadow:0 40px 60px -30px rgba(0,0,0,.6);scroll-margin-top:90px}
-.receipt-head{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.order-card:focus{outline:none}
+.receipt-head{display:flex;justify-content:space-between;align-items:center;gap:.75rem 1rem;flex-wrap:wrap}
 .receipt-head h3{font-size:2rem}
+.receipt-head-tools{display:flex;align-items:center;gap:.6rem;margin-left:auto}
 .order-count{background:var(--bg);border-radius:99px;padding:.25rem .9rem;font-weight:700;font-size:.88rem}
+.clear-order{display:inline-flex;align-items:center;gap:.3rem;background:#fff;border:1.5px solid rgba(198,43,36,.4);color:var(--red);border-radius:99px;padding:.4rem .8rem;font:700 .85rem/1 var(--body);cursor:pointer;transition:background .25s,color .25s,border-color .25s}
+.clear-order[hidden]{display:none}
+.clear-order svg{width:1rem;height:1rem}
+.clear-order:hover{background:var(--red);border-color:var(--red);color:#fff}
+.clear-order:active{transform:scale(.97)}
 .receipt-meta{font-size:.75rem;font-weight:700;letter-spacing:.1em;margin:.3rem 0 1rem;color:var(--mut)}
 .order-list{border-block:1.5px dashed rgba(58,36,22,.3);padding:.5rem 0;min-height:4rem}
 .order-empty{padding:.6rem 0;color:var(--mut)}
