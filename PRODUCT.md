@@ -52,9 +52,9 @@ A small Osogbo kitchen making thick, unsweetened Greek yoghurt in two household 
 ## Evidence on Hand
 
 - Real product and lifestyle photography in `assets/images/` and `assets/images/responsive/`:
-  - 1 litre tub on a kitchen counter (`hero-900`, `yogurt-1l-800`).
-  - Customer holding the 1 litre tub (`lifestyle-900`, `yogurt-500-800`).
-  - Parfait with granola, raspberries, blueberries and mint (`parfait-800`).
+  - 1 litre tub on a kitchen counter (`yogurt-1l-800`).
+  - Customer holding a tub (`lifestyle-900`, `yogurt-500-800`).
+  - Two parfait cups with granola, strawberries, blueberries and kiwi (`hero-900`, `parfait-800`, `parfait-thumb-400`; source `assets/images/product-gallery/500ml-5000naira.png`).
 - Existing ordering logic, copy, FAQ content, contact details, and product prices in `index.html` and `assets/js/site.js`.
 - No testimonials, sales numbers, certifications, awards, or delivery-time promises are available; do not fabricate them.
 
