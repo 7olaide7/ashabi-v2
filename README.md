@@ -1,9 +1,10 @@
 # ASHABI_EDIBLES
 
 Static storefront for ASHABI_EDIBLES — small-batch Greek yoghurt and layered
-parfait made in Osogbo, Osun State, Nigeria. Visitors browse the three
-products, build a basket, and send a pre-written order to WhatsApp. No account,
-no online payment, no backend.
+parfait made in Osogbo, Osun State, Nigeria. Visitors browse four compact
+product cards (Yoghurt 150 ml, Greek Yoghurt 1 litre/500 ml, Parfait, Whey),
+build a basket, complete the checkout pop-up, and send a pre-written order to
+WhatsApp. No account, no online payment, no backend.
 
 Live: https://7olaide7.github.io/ashabi-v2/
 
@@ -43,6 +44,9 @@ in `index.html`, plus `robots.txt` and `sitemap.xml`.
 
 ## Ordering flow
 
-Product quantities live in `localStorage` under `ashabi-cart-v1`. The order
-button composes a WhatsApp message containing items, quantities, total and an
-optional name/address note. Nothing is stored server-side.
+Product quantities live in `localStorage` under `ashabi-cart-v1`. The order card
+on the page sends straight to WhatsApp. The floating order pill opens the same
+form as a themed responsive pop-up (native `<dialog>`, bottom sheet on phones)
+whose fields stay in sync with the page form. Sending composes a WhatsApp
+message containing items, quantities, total and note. Nothing is stored
+server-side.

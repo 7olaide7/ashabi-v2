@@ -10,10 +10,13 @@
   };
 
   var PRODUCTS = {
+    "yogurt-150ml": { name: "Yoghurt", size: "150 ml", price: 2000 },
     "yogurt-1l": { name: "Greek Yoghurt", size: "1 litre", price: 10000 },
     "yogurt-500ml": { name: "Greek Yoghurt", size: "500 ml", price: 4500 },
-    parfait: { name: "Parfait", size: "Standard cup", price: 5000 }
+    parfait: { name: "Parfait", size: "Standard cup", price: 5000 },
+    whey: { name: "Whey", size: "500 ml", price: 1000 }
   };
+  var greekSize = "yogurt-1l";
 
   var MAX_QTY = 50;
   var STORAGE_KEY = "ashabi-cart-v1";
@@ -62,8 +65,18 @@
   var orderCount = $("#order-count");
   var clearBtn = $("#clear-order");
   var sendBtn = $("#send-order");
+  var sendBtnModal = $("#send-order-modal");
+  var checkoutModal = $("#checkout-modal");
+  var checkoutList = $("#checkout-list");
+  var checkoutTotal = $("#checkout-total");
+  var checkoutCount = $("#checkout-count");
+  var checkoutTitle = $("#checkout-title");
+  var clearBtnModal = $("#clear-order-modal");
   var pill = $("#cart-pill");
   var pillText = $("#cart-pill-text");
+  var modalOpen = false;
+  var lastCheckoutTrigger = null;
+  var closeTimer;
 
   /* ---------- State helpers ---------- */
   function items() {
@@ -128,24 +141,62 @@
   function restoreFocus(token) {
     if (!token) return;
     var target = null;
+    var inModal = token.ctx === "checkout";
+    var root = inModal ? checkoutModal : document;
     var ctx = token.ctx ? '[data-ctx="' + token.ctx + '"]' : "";
     if (token.type === "step") {
       target =
-        $('[data-step="' + token.step + '"][data-id="' + token.id + '"]' + ctx) ||
-        $('[data-remove="' + token.id + '"]' + ctx) ||
-        $('[data-step="1"][data-id="' + token.id + '"]' + ctx);
+        $('[data-step="' + token.step + '"][data-id="' + token.id + '"]' + ctx, root) ||
+        $('[data-remove="' + token.id + '"]' + ctx, root) ||
+        $('[data-step="1"][data-id="' + token.id + '"]' + ctx, root);
+      if (!target && inModal) {
+        target = $(".order-row [data-remove]", root) || checkoutTitle;
+      }
       if (target) target.focus({ preventScroll: true });
     } else {
       /* After removing a row, continue at the next remaining row, then fall
-         back to the product's add button. */
+         back to the product's add button (or the pop-up heading). */
       target =
-        $(".order-row [data-remove]") ||
-        $('[data-step="1"][data-id="' + token.id + '"]');
-      if (target) target.focus();
+        $(".order-row [data-remove]", root) ||
+        $('[data-step="1"][data-id="' + token.id + '"]', root);
+      if (!target && inModal) target = checkoutTitle;
+      if (target) target.focus({ preventScroll: true });
     }
   }
 
   /* ---------- Templates ---------- */
+  function orderRowsHtml(list, ctx) {
+    return list
+      .map(function (i) {
+        return (
+          '<div class="order-row">' +
+          '<div class="item-name">' +
+          i.name +
+          "<small>" +
+          i.size +
+          " &middot; " +
+          naira(i.price) +
+          " each</small></div>" +
+          '<div class="item-subtotal">' +
+          naira(i.price * i.qty) +
+          "</div>" +
+          '<div class="row-controls">' +
+          stepper(i.id, i.qty, ctx) +
+          '<button type="button" class="remove-btn" data-ctx="' +
+          ctx +
+          '" data-remove="' +
+          i.id +
+          '">Remove<span class="visually-hidden"> ' +
+          i.name +
+          " " +
+          i.size +
+          "</span></button>" +
+          "</div></div>"
+        );
+      })
+      .join("");
+  }
+
   function stepper(id, qty, ctx) {
     return (
       '<div class="stepper" role="group" aria-label="Quantity for ' +
@@ -182,64 +233,56 @@
     );
   }
 
+  function renderProductSlot(slot, id) {
+    var inCart = cart[id] || 0;
+    if (inCart) {
+      slot.innerHTML = stepper(id, inCart, "menu");
+    } else {
+      slot.innerHTML =
+        '<button type="button" class="add-btn" data-step="1" data-ctx="menu" data-id="' +
+        id +
+        '"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add to order<span class="visually-hidden"> — ' +
+        PRODUCTS[id].name +
+        " " +
+        PRODUCTS[id].size +
+        "</span></button>";
+    }
+  }
+
+  /* The Greek Yoghurt card holds two sizes; only the chosen size is shown. */
+  function renderProductGroup(group) {
+    var activeId = greekSize;
+    $$("[data-size-pick]", group).forEach(function (btn) {
+      var on = btn.getAttribute("data-size-pick") === activeId;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    $$("[data-price-for]", group).forEach(function (price) {
+      price.hidden = price.getAttribute("data-price-for") !== activeId;
+    });
+    $$("[data-slot-for]", group).forEach(function (slot) {
+      var on = slot.getAttribute("data-slot-for") === activeId;
+      slot.hidden = !on;
+      if (on) renderProductSlot(slot, activeId);
+    });
+  }
+
   function render() {
     var token = focusToken();
     var list = items();
     var qty = count();
 
     /* Product rows */
-    $$("[data-product]").forEach(function (row) {
+    $$(".menu-item[data-product]").forEach(function (row) {
       var id = row.getAttribute("data-product");
       var slot = $(".menu-action", row);
-      if (!slot) return;
-      var inCart = cart[id] || 0;
-      if (inCart) {
-        slot.innerHTML = stepper(id, inCart, "menu");
-      } else {
-        slot.innerHTML =
-          '<button type="button" class="add-btn" data-step="1" data-ctx="menu" data-id="' +
-          id +
-          '"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add to order<span class="visually-hidden"> — ' +
-          PRODUCTS[id].name +
-          " " +
-          PRODUCTS[id].size +
-          "</span></button>";
-      }
+      if (slot) renderProductSlot(slot, id);
     });
+    $$("[data-product-group]").forEach(renderProductGroup);
 
     /* Order summary */
-    if (!list.length) {
-      orderList.innerHTML =
-        '<p class="order-empty">Nothing added yet. Choose a product above and it will appear here with your running total.</p>';
-    } else {
-      orderList.innerHTML = list
-        .map(function (i) {
-          return (
-            '<div class="order-row">' +
-            '<div class="item-name">' +
-            i.name +
-            "<small>" +
-            i.size +
-            " &middot; " +
-            naira(i.price) +
-            " each</small></div>" +
-            '<div class="item-subtotal">' +
-            naira(i.price * i.qty) +
-            "</div>" +
-            '<div class="row-controls">' +
-            stepper(i.id, i.qty, "order") +
-            '<button type="button" class="remove-btn" data-ctx="order" data-remove="' +
-            i.id +
-            '">Remove<span class="visually-hidden"> ' +
-            i.name +
-            " " +
-            i.size +
-            "</span></button>" +
-            "</div></div>"
-          );
-        })
-        .join("");
-    }
+    orderList.innerHTML = list.length
+      ? orderRowsHtml(list, "order")
+      : '<p class="order-empty">Nothing added yet. Choose a product above and it will appear here with your running total.</p>';
 
     var newTotal = naira(total());
     if (orderTotal.textContent !== newTotal) {
@@ -252,12 +295,16 @@
       ? qty + (qty === 1 ? " item" : " items")
       : "No items";
 
-    if (sendBtn) {
-      sendBtn.disabled = list.length === 0;
-      sendBtn.setAttribute("aria-disabled", list.length === 0 ? "true" : "false");
-    }
+    var empty = list.length === 0;
+    [sendBtn, sendBtnModal].forEach(function (btn) {
+      if (!btn) return;
+      btn.disabled = empty;
+      btn.setAttribute("aria-disabled", empty ? "true" : "false");
+    });
+    updateCheckout(list);
 
-    if (clearBtn) clearBtn.hidden = list.length === 0;
+    if (clearBtn) clearBtn.hidden = empty;
+    if (clearBtnModal) clearBtnModal.hidden = empty;
 
     /* Floating shortcut back to the order */
     if (pill) {
@@ -273,6 +320,17 @@
 
   /* ---------- Events ---------- */
   document.addEventListener("click", function (event) {
+    var sizePick = event.target.closest("[data-size-pick]");
+    if (sizePick) {
+      var pick = sizePick.getAttribute("data-size-pick");
+      if (PRODUCTS[pick]) {
+        greekSize = pick;
+        var group = sizePick.closest("[data-product-group]");
+        if (group) renderProductGroup(group);
+        announce(PRODUCTS[pick].name + " " + PRODUCTS[pick].size + " selected");
+      }
+      return;
+    }
     var stepBtn = event.target.closest("[data-step]");
     if (stepBtn) {
       var id = stepBtn.getAttribute("data-id");
@@ -296,15 +354,26 @@
   });
 
   /* ---------- Empty the whole basket in one step ---------- */
+  function clearOrder() {
+    if (!items().length) return false;
+    cart = {};
+    persist();
+    render();
+    announce("Order cleared");
+    return true;
+  }
+
   if (clearBtn) {
     clearBtn.addEventListener("click", function () {
-      if (!items().length) return;
-      cart = {};
-      persist();
-      render();
-      announce("Order cleared");
+      if (!clearOrder()) return;
       var card = $("#order-summary");
       if (card) card.focus({ preventScroll: true });
+    });
+  }
+  if (clearBtnModal) {
+    clearBtnModal.addEventListener("click", function () {
+      if (!clearOrder()) return;
+      if (checkoutTitle) checkoutTitle.focus({ preventScroll: true });
     });
   }
 
@@ -342,13 +411,32 @@
     }, 2600);
   }
 
+  /* ---------- Shared order fields (page form and pop-up stay in sync) ---------- */
+  function setOrderField(key, value) {
+    $$('[data-order-field="' + key + '"]').forEach(function (el) {
+      if (el.value !== value) el.value = value;
+    });
+  }
+
+  function syncFields(form) {
+    if (!form) return;
+    $$("[data-order-field]", form).forEach(function (el) {
+      setOrderField(el.getAttribute("data-order-field"), el.value);
+    });
+  }
+
+  document.addEventListener("input", function (event) {
+    var field = event.target && event.target.closest ? event.target.closest("[data-order-field]") : null;
+    if (field) setOrderField(field.getAttribute("data-order-field"), field.value);
+  });
+
   /* ---------- WhatsApp ---------- */
   function orderMessage() {
     var lines = items().map(function (i) {
       return "\u2022 " + i.name + " (" + i.size + ") x " + i.qty + " = " + naira(i.price * i.qty);
     });
-    var name = ($("#order-name") || {}).value || "";
-    var note = ($("#order-note") || {}).value || "";
+    var name = ($('[data-order-field="name"]') || {}).value || "";
+    var note = ($('[data-order-field="note"]') || {}).value || "";
     var msg =
       "Hello " +
       CONFIG.businessName +
@@ -373,12 +461,160 @@
     );
   }
 
+  /* ---------- Order form pop-up ---------- */
+  function updateCheckout(list) {
+    if (!checkoutModal) return;
+    list = list || items();
+    if (checkoutList) {
+      checkoutList.innerHTML = list.length
+        ? orderRowsHtml(list, "checkout")
+        : '<p class="order-empty">Nothing added yet. Choose a product above and it will appear here with your running total.</p>';
+    }
+    if (checkoutTotal) checkoutTotal.textContent = naira(total());
+    if (checkoutCount) {
+      var qty = count();
+      checkoutCount.textContent = qty
+        ? qty + (qty === 1 ? " item" : " items")
+        : "No items";
+    }
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function lockScroll() {
+    var gap = window.innerWidth - document.documentElement.clientWidth;
+    document.body.classList.add("modal-open");
+    if (gap > 0) document.body.style.paddingRight = gap + "px";
+  }
+
+  function unlockScroll() {
+    document.body.classList.remove("modal-open");
+    document.body.style.paddingRight = "";
+  }
+
+  function openCheckout(trigger) {
+    if (!checkoutModal || modalOpen || !items().length) return;
+    lastCheckoutTrigger = trigger || document.activeElement;
+    window.clearTimeout(closeTimer);
+    checkoutModal.classList.remove("is-closing");
+    syncFields($("#order-form"));
+    updateCheckout(items());
+    lockScroll();
+    modalOpen = true;
+    if (typeof checkoutModal.showModal === "function") {
+      if (!checkoutModal.open) checkoutModal.showModal();
+    } else {
+      checkoutModal.setAttribute("open", "");
+    }
+    window.requestAnimationFrame(function () {
+      if (checkoutTitle) checkoutTitle.focus({ preventScroll: true });
+    });
+  }
+
+  function finishClose() {
+    if (!modalOpen || !checkoutModal) return;
+    modalOpen = false;
+    if (typeof checkoutModal.close === "function" && checkoutModal.open) {
+      checkoutModal.close();
+    } else {
+      checkoutModal.removeAttribute("open");
+    }
+    checkoutModal.classList.remove("is-closing");
+    unlockScroll();
+    var target =
+      lastCheckoutTrigger && document.contains(lastCheckoutTrigger)
+        ? lastCheckoutTrigger
+        : pill;
+    lastCheckoutTrigger = null;
+    if (target && !target.disabled) target.focus({ preventScroll: true });
+  }
+
+  function closeCheckout() {
+    if (!modalOpen || !checkoutModal) return;
+    if (prefersReducedMotion() || checkoutModal.classList.contains("is-closing")) {
+      if (prefersReducedMotion()) finishClose();
+      return;
+    }
+    checkoutModal.classList.add("is-closing");
+    window.clearTimeout(closeTimer);
+    closeTimer = window.setTimeout(finishClose, 240);
+  }
+
+  if (checkoutModal) {
+    checkoutModal.addEventListener("cancel", function (event) {
+      event.preventDefault();
+      closeCheckout();
+    });
+    checkoutModal.addEventListener("click", function (event) {
+      if (event.target === checkoutModal) closeCheckout();
+    });
+    checkoutModal.addEventListener("keydown", function (event) {
+      if (event.key !== "Tab") return;
+      var focusables = $$(
+        'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href]',
+        checkoutModal
+      ).filter(function (el) {
+        return el.offsetParent !== null;
+      });
+      if (!focusables.length) return;
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+      var active = document.activeElement;
+      if (!checkoutModal.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && (active === first || active === checkoutTitle)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    checkoutModal.addEventListener("close", function () {
+      /* Covers any native close path so the page never stays locked. */
+      if (modalOpen) {
+        modalOpen = false;
+        checkoutModal.classList.remove("is-closing");
+        unlockScroll();
+      }
+    });
+    $$("[data-checkout-close]", checkoutModal).forEach(function (btn) {
+      btn.addEventListener("click", closeCheckout);
+    });
+  }
+
+  /* The floating order pill opens the order form in place instead of scrolling. */
+  if (pill) {
+    pill.addEventListener("click", function (event) {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (!items().length) return;
+      openCheckout(pill);
+    });
+  }
+
+  /* The order form on the page sends straight to WhatsApp. */
   var orderForm = $("#order-form");
   if (orderForm) {
     orderForm.addEventListener("submit", function (event) {
       event.preventDefault();
       if (!items().length) return;
+      syncFields(orderForm);
       sendToWhatsApp();
+    });
+  }
+
+  var modalOrderForm = $("#modal-order-form");
+  if (modalOrderForm) {
+    modalOrderForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!items().length) return;
+      syncFields(modalOrderForm);
+      sendToWhatsApp();
+      closeCheckout();
     });
   }
   $$("[data-whatsapp]").forEach(function (el) {
