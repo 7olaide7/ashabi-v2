@@ -46,7 +46,8 @@ in `index.html`, plus `robots.txt` and `sitemap.xml`.
 
 Product quantities live in `localStorage` under `ashabi-cart-v1`. The order card
 on the page sends straight to WhatsApp. The floating order pill opens the same
-form as a themed responsive pop-up (native `<dialog>`, bottom sheet on phones)
-whose fields stay in sync with the page form. Sending composes a WhatsApp
-message containing items, quantities, total and note. Nothing is stored
-server-side.
+form as a themed responsive pop-up (a fixed overlay with a bottom sheet on
+phones and a centred dialog on larger screens, so it works consistently on iOS
+Safari, Android and desktop) whose fields stay in sync with the page form.
+Sending composes a WhatsApp message containing items, quantities, total and
+note. Nothing is stored server-side.

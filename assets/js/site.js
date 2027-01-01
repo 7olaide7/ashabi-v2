@@ -454,11 +454,15 @@
 
   function sendToWhatsApp() {
     var msg = items().length ? orderMessage() : CONFIG.defaultMessage;
-    window.open(
-      "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(msg),
-      "_blank",
-      "noopener,noreferrer"
-    );
+    var url = "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(msg);
+    var link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   }
 
   /* ---------- Order form pop-up ---------- */
@@ -483,31 +487,65 @@
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
+  var lockedScrollY = 0;
+  var inertSiblings = null;
+
+  function setBackgroundInert(on) {
+    if (!("inert" in HTMLElement.prototype)) return;
+    if (on) {
+      inertSiblings = [];
+      Array.prototype.forEach.call(document.body.children, function (el) {
+        if (el === checkoutModal || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+        if (el.classList && el.classList.contains("toast")) return;
+        if (!el.inert) {
+          el.inert = true;
+          inertSiblings.push(el);
+        }
+      });
+    } else if (inertSiblings) {
+      inertSiblings.forEach(function (el) {
+        el.inert = false;
+      });
+      inertSiblings = null;
+    }
+  }
+
   function lockScroll() {
+    lockedScrollY = window.scrollY || window.pageYOffset || 0;
     var gap = window.innerWidth - document.documentElement.clientWidth;
+    document.documentElement.classList.add("modal-open");
     document.body.classList.add("modal-open");
+    document.body.style.top = -lockedScrollY + "px";
     if (gap > 0) document.body.style.paddingRight = gap + "px";
   }
 
   function unlockScroll() {
+    document.documentElement.classList.remove("modal-open");
     document.body.classList.remove("modal-open");
+    document.body.style.top = "";
     document.body.style.paddingRight = "";
+    var html = document.documentElement;
+    var prev = html.style.scrollBehavior;
+    html.style.scrollBehavior = "auto";
+    window.scrollTo(0, lockedScrollY);
+    html.style.scrollBehavior = prev;
   }
 
   function openCheckout(trigger) {
     if (!checkoutModal || modalOpen || !items().length) return;
     lastCheckoutTrigger = trigger || document.activeElement;
     window.clearTimeout(closeTimer);
-    checkoutModal.classList.remove("is-closing");
     syncFields($("#order-form"));
     updateCheckout(items());
-    lockScroll();
     modalOpen = true;
-    if (typeof checkoutModal.showModal === "function") {
-      if (!checkoutModal.open) checkoutModal.showModal();
-    } else {
-      checkoutModal.setAttribute("open", "");
-    }
+    lockScroll();
+    setBackgroundInert(true);
+    checkoutModal.hidden = false;
+    checkoutModal.classList.remove("is-closing");
+    /* Force a frame so the backdrop fade and sheet rise always start cleanly,
+       even on iOS Safari where a class added in the same frame can be skipped. */
+    void checkoutModal.offsetWidth;
+    checkoutModal.classList.add("is-open");
     window.requestAnimationFrame(function () {
       if (checkoutTitle) checkoutTitle.focus({ preventScroll: true });
     });
@@ -516,39 +554,41 @@
   function finishClose() {
     if (!modalOpen || !checkoutModal) return;
     modalOpen = false;
-    if (typeof checkoutModal.close === "function" && checkoutModal.open) {
-      checkoutModal.close();
-    } else {
-      checkoutModal.removeAttribute("open");
-    }
-    checkoutModal.classList.remove("is-closing");
+    checkoutModal.classList.remove("is-open", "is-closing");
+    checkoutModal.hidden = true;
     unlockScroll();
+    setBackgroundInert(false);
     var target =
       lastCheckoutTrigger && document.contains(lastCheckoutTrigger)
         ? lastCheckoutTrigger
         : pill;
+    if (target === pill && !items().length) {
+      target = $(".menu-item .add-btn") || target;
+    }
     lastCheckoutTrigger = null;
     if (target && !target.disabled) target.focus({ preventScroll: true });
   }
 
   function closeCheckout() {
-    if (!modalOpen || !checkoutModal) return;
-    if (prefersReducedMotion() || checkoutModal.classList.contains("is-closing")) {
-      if (prefersReducedMotion()) finishClose();
+    if (!modalOpen || !checkoutModal || checkoutModal.classList.contains("is-closing")) return;
+    if (prefersReducedMotion()) {
+      finishClose();
       return;
     }
     checkoutModal.classList.add("is-closing");
+    checkoutModal.classList.remove("is-open");
     window.clearTimeout(closeTimer);
     closeTimer = window.setTimeout(finishClose, 240);
   }
 
   if (checkoutModal) {
-    checkoutModal.addEventListener("cancel", function (event) {
-      event.preventDefault();
-      closeCheckout();
-    });
     checkoutModal.addEventListener("click", function (event) {
-      if (event.target === checkoutModal) closeCheckout();
+      if (
+        event.target === checkoutModal ||
+        (event.target.closest && event.target.closest("[data-checkout-close]"))
+      ) {
+        closeCheckout();
+      }
     });
     checkoutModal.addEventListener("keydown", function (event) {
       if (event.key !== "Tab") return;
@@ -556,7 +596,7 @@
         'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href]',
         checkoutModal
       ).filter(function (el) {
-        return el.offsetParent !== null;
+        return el.getClientRects().length > 0;
       });
       if (!focusables.length) return;
       var first = focusables[0];
@@ -573,18 +613,14 @@
         first.focus();
       }
     });
-    checkoutModal.addEventListener("close", function () {
-      /* Covers any native close path so the page never stays locked. */
-      if (modalOpen) {
-        modalOpen = false;
-        checkoutModal.classList.remove("is-closing");
-        unlockScroll();
-      }
-    });
-    $$("[data-checkout-close]", checkoutModal).forEach(function (btn) {
-      btn.addEventListener("click", closeCheckout);
-    });
   }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && modalOpen) {
+      event.preventDefault();
+      closeCheckout();
+    }
+  });
 
   /* The floating order pill opens the order form in place instead of scrolling. */
   if (pill) {
@@ -735,7 +771,7 @@
     });
 
     window.addEventListener("resize", function () {
-      if (window.innerWidth >= 980 && menuIsOpen()) closeMenu(false);
+      if (window.innerWidth >= 768 && menuIsOpen()) closeMenu(false);
     });
   }
 

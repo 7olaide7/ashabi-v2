@@ -535,23 +535,25 @@
   </div>
 </footer>
 
-<dialog class="checkout-modal" id="checkout-modal" aria-labelledby="checkout-title">
-  <div class="checkout-frame">
-    <div class="checkout-head">
-      <div class="receipt-head">
-        <h3 id="checkout-title" tabindex="-1">Your order</h3>
-        <div class="receipt-head-tools">
-          <span class="order-count" id="checkout-count">No items</span>
-          <button type="button" class="clear-order" id="clear-order-modal" hidden>
-            <svg aria-hidden="true"><use href="#i-minus"/></svg>Clear all
-          </button>
-          <button type="button" class="checkout-close" data-checkout-close aria-label="Close order form">
-            <svg aria-hidden="true"><use href="#i-close"/></svg>
-          </button>
+<div class="checkout-layer" id="checkout-modal" hidden>
+  <div class="checkout-backdrop" data-checkout-close></div>
+  <div class="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+    <div class="checkout-frame">
+      <div class="checkout-head">
+        <div class="receipt-head">
+          <h3 id="checkout-title" tabindex="-1">Your order</h3>
+          <div class="receipt-head-tools">
+            <span class="order-count" id="checkout-count">No items</span>
+            <button type="button" class="clear-order" id="clear-order-modal" hidden>
+              <svg aria-hidden="true"><use href="#i-minus"/></svg>Clear all
+            </button>
+            <button type="button" class="checkout-close" data-checkout-close aria-label="Close order form">
+              <svg aria-hidden="true"><use href="#i-close"/></svg>
+            </button>
+          </div>
         </div>
+        <p class="receipt-meta">ASHABI_EDIBLES &middot; OSOGBO</p>
       </div>
-      <p class="receipt-meta">ASHABI_EDIBLES &middot; OSOGBO</p>
-    </div>
 
     <div class="order-card checkout-card">
       <div class="order-list" id="checkout-list">
@@ -586,7 +588,8 @@
       </p>
     </div>
   </div>
-</dialog>
+  </div>
+</div>
 
 <a class="cart-pill" id="cart-pill" href="#order-summary" aria-haspopup="dialog" aria-controls="checkout-modal">
   <span class="visually-hidden">Open checkout: </span>
